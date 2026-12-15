@@ -4,6 +4,7 @@ import json
 
 import pytest
 
+from importlib.metadata import version
 from anki_agent.errors import AgentError
 from anki_agent.service import Service
 
@@ -180,7 +181,7 @@ def test_dispatch_validates_operations_and_collection(service):
             service.validate_request(op, {'arbitrary': True})
         assert e.value.code == 'invalid_request'
     status = service.dispatch(None, 'status', {})
-    assert status['addon_version'] == '0.5.0'
+    assert status['addon_version'] == version('anki-agent-mcp')
     assert {'rename_deck', 'move_cards'} <= set(status['operations'])
 
 

@@ -8,6 +8,7 @@ from dataclasses import dataclass
 
 from anki.consts import QUEUE_TYPE_SUSPENDED
 
+from .version import __version__
 from .errors import AgentError
 from .backups import create_recovery_backup
 from .deletion import Deletions, DELETE_OPERATIONS
@@ -56,7 +57,7 @@ class Service:
         if operation == "status":
             return {"connected": True, "collection_available": col is not None,
                     "protocol_version": 1, "max_batch": MAX_BATCH,
-                    "addon_version": "0.5.0", "operations": sorted(OPERATIONS)}
+                    "addon_version": __version__, "operations": sorted(OPERATIONS)}
         if col is None:
             raise AgentError("collection_unavailable", "Open an Anki profile with a collection first.")
         if operation in DELETE_OPERATIONS:

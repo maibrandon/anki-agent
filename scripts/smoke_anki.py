@@ -1,6 +1,7 @@
 """End-to-end disposable Anki app + MCP test. Never uses the default base folder."""
 import asyncio
 import json
+from importlib.metadata import version
 import os
 from pathlib import Path
 import subprocess
@@ -17,7 +18,7 @@ faulthandler.enable()
 faulthandler.dump_traceback_later(60)
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = json.loads((ROOT / "addon/manifest.json").read_text())["human_version"]
+VERSION = version("anki-agent-mcp")
 sys.path.insert(0, str(ROOT / "src"))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QTWEBENGINE_CHROMIUM_FLAGS", "--disable-gpu --no-sandbox")
@@ -65,7 +66,7 @@ async def exercise(connection, decisions):
             assert (await call("search_notes"))["total"] == 2
             invalid = await session.call_tool("preview_notes", {"notes": notes})
             assert invalid.isError
-            print("PASS: real Anki app, fourteen MCP tools, correct destructive annotations, deck creation, read-only preview, Basic/Cloze creation, retry, search, error propagation", flush=True)
+            print("PASS: real Anki app, MCP tool discovery, correct destructive annotations, deck creation, read-only preview, Basic/Cloze creation, retry, search, error propagation", flush=True)
     result = await asyncio.to_thread(subprocess.run,
         [sys.executable, str(ROOT / "examples/from_text.py"), str(ROOT / "examples/study-notes.txt"), "--deck", "anki-agent", "--create"],
         input="CREATE\n", text=True, capture_output=True,
@@ -148,7 +149,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="anki-agent-smoke-") as folder:
         base = Path(folder)
         addon = base / "addons21" / "anki_agent"
-        subprocess.run([sys.executable, str(ROOT / "scripts/package_addon.py")], check=True)
+        archive = subprocess.check_output([sys.executable, str(ROOT / "scripts/package_addon.py")], text=True).strip()
         credential = addon / "user_files" / "connection.json"
         # Avoid colliding with the user's open Anki bridge.
         import socket
@@ -180,7 +181,7 @@ def main():
         assert aqt.mw.col is not None, "Disposable profile did not open"
         original_collection = aqt.mw.col
         runpy.run_path(str(ROOT / "scripts/activate_in_anki.py"))["activate"](
-            ROOT / f"dist/anki-agent-{VERSION}.ankiaddon", config)
+            Path(archive), config)
         print("PASS: first-install activation in an already-open Anki app, without restart", flush=True)
         finished = threading.Event()
         decisions = queue.Queue()

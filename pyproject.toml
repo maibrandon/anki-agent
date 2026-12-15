@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "anki-agent-mcp"
-version = "0.5.0"
+dynamic = ["version"]
 description = "Local authenticated MCP bridge to the open Anki app"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -16,6 +16,12 @@ dev = ["pytest>=8", "build", "anki==25.9.2", "aqt==25.9.2"]
 
 [project.scripts]
 anki-agent-mcp = "anki_agent_mcp.server:main"
+
+[tool.setuptools.dynamic]
+version = {attr = "anki_agent.version.__version__"}
+
+[tool.setuptools.package-dir]
+anki_agent = "addon/anki_agent"
 
 [tool.setuptools.packages.find]
 where = ["src"]

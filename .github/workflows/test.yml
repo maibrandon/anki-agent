@@ -6,8 +6,8 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.13'
       - run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1 libxkbcommon0
@@ -15,24 +15,11 @@ jobs:
       - run: python -m pytest -q
       - run: python scripts/package_addon.py
       - run: python -m build
-      - name: Verify release versions and archive
+      - run: python scripts/verify_release.py
+      - name: Check release tag
         if: startsWith(github.ref, 'refs/tags/v')
-        run: |
-          python - <<'PY'
-          import json, os, re, tomllib, zipfile
-          from pathlib import Path
-
-          tag = os.environ["GITHUB_REF_NAME"]
-          version = tomllib.loads(Path("pyproject.toml").read_text())["project"]["version"]
-          if not re.fullmatch(r"v[0-9]+[.][0-9]+[.][0-9]+", tag) or tag != f"v{version}":
-              raise SystemExit("Expected a stable version tag matching pyproject.toml")
-          with zipfile.ZipFile(f"dist/anki-agent-{version}.ankiaddon") as addon:
-              assert json.loads(addon.read("manifest.json"))["human_version"] == version
-              assert {"__init__.py", "LICENSE", "NOTICE"} <= set(addon.namelist())
-              assert addon.testzip() is None
-          assert len(list(Path("dist").glob(f"anki_agent_mcp-{version}-*.whl"))) == 1
-          PY
-      - uses: actions/upload-artifact@v4
+        run: python scripts/verify_release.py "$GITHUB_REF_NAME"
+      - uses: actions/upload-artifact@v6
         if: startsWith(github.ref, 'refs/tags/v')
         with:
           name: release
@@ -48,7 +35,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           name: release
           path: dist
