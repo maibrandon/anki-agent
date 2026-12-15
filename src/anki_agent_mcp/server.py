@@ -33,6 +33,8 @@ def call(operation, **params):
         return client.call(operation, **params)
     except BridgeError as exc:
         # Raising makes this an MCP isError tool result, not a false success.
+        if exc.code == "unknown_operation" and operation == "attach_note_image":
+            raise ValueError("addon_update_required: Image attachments require add-on 0.5.0. Coordinate restart with the user.") from None
         if exc.code == "unknown_operation" and operation == "suspend_cards":
             raise ValueError("addon_update_required: Card suspension requires Anki Agent 0.4.2. Coordinate an update/restart with the user; avoid Anki accessibility automation.") from None
         if exc.code == "unknown_operation" and operation in {"rename_deck", "move_cards", "update_note_fields"}:
@@ -74,6 +76,13 @@ def move_cards(card_ids: list[int], deck_id: int, expected_deck_id: int) -> dict
 def suspend_cards(card_ids: list[StrictInt]) -> dict[str, Any]:
     """With user authorization, suspend 1–500 exact card IDs from search_notes. Suspends only those cards, preserves notes and review history, and supports undo. Already suspended cards are skipped. Missing or filtered cards abort before writing."""
     return call("suspend_cards", card_ids=card_ids)
+
+
+@mcp.tool(annotations=WRITE)
+def attach_note_image(note_id: StrictInt, field: str, expected_html: str, image_base64: str) -> dict[str, Any]:
+    """With user authorization append one base64 PNG/JPEG (1.2 MB, 12 MP max) to an existing Basic or Cloze field. Use exact current HTML from search_notes. Retry identical arguments. Undo restores the field but leaves media. Do not overwrite attached images via plain-text edits."""
+    return call("attach_note_image", note_id=note_id, field=field,
+                expected_html=expected_html, image_base64=image_base64)
 
 
 @mcp.tool(annotations=WRITE)
