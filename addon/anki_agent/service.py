@@ -11,9 +11,9 @@ from anki.consts import QUEUE_TYPE_SUSPENDED
 from .errors import AgentError
 from .backups import create_recovery_backup
 from .deletion import Deletions, DELETE_OPERATIONS
-from . import organization, editing
+from . import organization, editing, images
 
-OPERATIONS = {"status", "list_decks", "list_note_types", "search_notes", "preview_notes", "create_notes", "create_deck", "preview_delete_cards", "preview_delete_deck", "delete_cards", "delete_deck", "create_backup", "rename_deck", "move_cards", "suspend_cards", "update_note_fields"}
+OPERATIONS = {"status", "list_decks", "list_note_types", "search_notes", "preview_notes", "create_notes", "create_deck", "preview_delete_cards", "preview_delete_deck", "delete_cards", "delete_deck", "create_backup", "rename_deck", "move_cards", "suspend_cards", "update_note_fields", "attach_note_image"}
 MAX_BATCH = 50
 TTL = 600
 
@@ -45,6 +45,7 @@ class Service:
                    "move_cards": {"card_ids", "deck_id", "expected_deck_id"},
                    "suspend_cards": {"card_ids"},
                    "update_note_fields": {"notes"},
+                   "attach_note_image": {"note_id", "field", "expected_html", "image_base64"},
                    "preview_delete_cards": {"card_ids"}, "preview_delete_deck": {"deck_id"},
                    "delete_cards": {"preview_id"}, "delete_deck": {"preview_id"}, "create_backup": set()}
         if set(params) - allowed[operation]:
@@ -55,7 +56,7 @@ class Service:
         if operation == "status":
             return {"connected": True, "collection_available": col is not None,
                     "protocol_version": 1, "max_batch": MAX_BATCH,
-                    "addon_version": "0.4.2", "operations": sorted(OPERATIONS)}
+                    "addon_version": "0.5.0", "operations": sorted(OPERATIONS)}
         if col is None:
             raise AgentError("collection_unavailable", "Open an Anki profile with a collection first.")
         if operation in DELETE_OPERATIONS:
@@ -98,6 +99,9 @@ class Service:
         changes = col.sched.suspend_cards(pending).changes if pending else None
         return WriteResult(changes, {"card_ids": card_ids, "suspended_count": len(pending),
                                      "already_applied": not pending})
+
+    def attach_note_image(self, col, note_id=None, field=None, expected_html=None, image_base64=None):
+        return WriteResult(*images.attach(col, note_id, field, expected_html, image_base64))
 
     def update_note_fields(self, col, notes=None):
         return WriteResult(*editing.update_note_fields(col, notes))

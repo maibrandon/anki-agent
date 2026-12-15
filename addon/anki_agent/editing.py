@@ -31,6 +31,8 @@ def update_note_fields(col, notes):
             if (not isinstance(value, str) or len(value) > 20000 or '\x00' in value or '\x1f' in value
                     or not isinstance(expected[key], str)):
                 raise AgentError('invalid_fields', 'Use plain text up to 20000 characters and exact current HTML as expected_fields.')
+            if '<img src="ankiagent-' in note[key]:
+                raise AgentError('invalid_fields', 'Plain-text editing would remove an attached image.')
             desired[key] = html.escape(value, quote=False).replace('\n', '<br>')
             if note[key] not in (expected[key], desired[key]):
                 raise AgentError('note_changed', 'A field changed since inspection; no notes were updated.', {'note_id': nid, 'field': key})

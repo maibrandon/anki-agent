@@ -4,9 +4,9 @@ I want to turn my study notes into Anki cards with Codex or Claude Code, without
 
 This project gives AI agents a simple way to work with Anki through MCP (Model Context Protocol). Anki stays open in the background, while a local add-on and MCP server let the agent work with the collection through Anki's own API.
 
-The add-on checks the connection, lists and creates decks, lists note types, searches notes, and previews and creates Basic and Cloze notes in batches. It also previews and deletes cards or decks, but only after you click Yes in Anki. A recovery backup must finish before anything is deleted. The connection is local and authenticated, with fourteen defined tools. Decks can be renamed or moved in the hierarchy, and selected cards can move between normal decks while keeping their IDs and scheduling.
+The add-on checks the connection, lists and creates decks, lists note types, searches notes, and previews and creates Basic and Cloze notes in batches. It also previews and deletes cards or decks, but only after you click Yes in Anki. A recovery backup must finish before anything is deleted. The connection is local and authenticated. Decks can be renamed or moved in the hierarchy, and selected cards can move between normal decks while keeping their IDs and scheduling.
 
-The MVP has been tested with Anki 25.9.2 in a disposable profile, including a real MCP client. Preview shows proposed note content; it does not render card templates. Media and other note structures are outside the first version.
+The MVP has been tested with Anki 25.9.2 in a disposable profile, including a real MCP client. Preview shows proposed note content; it does not render card templates. Use the image tool after creation to attach figures.
 
 ## Default study prompt
 
@@ -25,3 +25,17 @@ Use `search_notes` to resolve the exact card IDs, then call `suspend_cards` with
 ## Editing existing note fields
 
 `update_note_fields` edits 1-100 existing notes in place after user authorization. Inspect the current note IDs and HTML fields with `search_notes`, then supply plain-text replacements and matching `expected_fields` containing the exact current HTML. You can edit non-first fields and rewrite Cloze prompts while preserving their existing cloze deletion numbers. Other first fields are protected. Changes use a single undoable Anki transaction; note/card IDs, tags, decks, and scheduling are preserved. Stale fields abort the entire batch. Identical retries are safe. Restart Anki after installing an upgraded add-on, with the user’s approval.
+
+## Attaching diagrams and photos
+
+Install both components at 0.5.0 or later. After creating or searching a note, call
+`attach_note_image(note_id, field, expected_html, image_base64)`. Pass the exact HTML
+from `search_notes` and raw base64 of one PNG or JPEG (up to 1,200,000 bytes and
+12 megapixels). No data URI, URL or local path is accepted. Use Front or Back on
+Basic and Text or Back Extra on Cloze. This affects every card sharing the field.
+
+Anki stores the image under a content hash and appends an image tag below the
+existing content. Repeat identical arguments after a timeout. Changed fields are
+rejected. Undo restores the field. An unreferenced file may remain after undo or
+an interrupted write. Review it with Anki's Check Media feature. Plain text edits
+of fields containing attached images are blocked to avoid losing the image.
