@@ -1,9 +1,11 @@
 """Build a reproducible .ankiaddon without caches or credentials."""
 from pathlib import Path
+import json
 import zipfile
 
 root = Path(__file__).resolve().parents[1]
-output = root / "dist" / "anki-agent-0.5.0.ankiaddon"
+version = json.loads((root / "addon/manifest.json").read_text())["human_version"]
+output = root / "dist" / f"anki-agent-{version}.ankiaddon"
 output.parent.mkdir(exist_ok=True)
 files = sorted(p for p in (root / "addon").rglob("*.py") if "user_files" not in p.parts and "__pycache__" not in p.parts) + [root / "addon" / "manifest.json"]
 with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as archive:

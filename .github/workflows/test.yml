@@ -1,4 +1,4 @@
-name: Tests
+name: Tests and releases
 on: [push, pull_request]
 permissions:
   contents: read
@@ -15,3 +15,54 @@ jobs:
       - run: python -m pytest -q
       - run: python scripts/package_addon.py
       - run: python -m build
+      - name: Verify release versions and archive
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          python - <<'PY'
+          import json, os, re, tomllib, zipfile
+          from pathlib import Path
+
+          tag = os.environ["GITHUB_REF_NAME"]
+          version = tomllib.loads(Path("pyproject.toml").read_text())["project"]["version"]
+          if not re.fullmatch(r"v[0-9]+[.][0-9]+[.][0-9]+", tag) or tag != f"v{version}":
+              raise SystemExit("Expected a stable version tag matching pyproject.toml")
+          with zipfile.ZipFile(f"dist/anki-agent-{version}.ankiaddon") as addon:
+              assert json.loads(addon.read("manifest.json"))["human_version"] == version
+              assert {"__init__.py", "LICENSE", "NOTICE"} <= set(addon.namelist())
+              assert addon.testzip() is None
+          assert len(list(Path("dist").glob(f"anki_agent_mcp-{version}-*.whl"))) == 1
+          PY
+      - uses: actions/upload-artifact@v4
+        if: startsWith(github.ref, 'refs/tags/v')
+        with:
+          name: release
+          path: |
+            dist/*.ankiaddon
+            dist/*.whl
+          if-no-files-found: error
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: dist
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > notes.md <<EOF
+          ### Install or upgrade
+
+          1. Download the **.ankiaddon** below. In Anki, choose **Tools → Add-ons → Install from file**, select the download, and restart Anki.
+          2. Download the **.whl** and run \`python -m pip install --upgrade $(basename dist/*.whl)\` from the download folder in your agent's Python 3.11+ environment.
+          3. Follow the [connection guide](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/setup.md) to connect Codex or Claude Code. Restart your MCP client after upgrading.
+          EOF
+          gh release create "$GITHUB_REF_NAME" dist/*.ankiaddon dist/*.whl \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --title "anki-agent $GITHUB_REF_NAME" \
+            --notes-file notes.md --generate-notes

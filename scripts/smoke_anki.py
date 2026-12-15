@@ -17,6 +17,7 @@ faulthandler.enable()
 faulthandler.dump_traceback_later(60)
 
 ROOT = Path(__file__).resolve().parents[1]
+VERSION = json.loads((ROOT / "addon/manifest.json").read_text())["human_version"]
 sys.path.insert(0, str(ROOT / "src"))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QTWEBENGINE_CHROMIUM_FLAGS", "--disable-gpu --no-sandbox")
@@ -36,7 +37,7 @@ async def exercise(connection, decisions):
             initial = await session.initialize()
             assert "rename_deck" in initial.instructions and "Never close or restart Anki" in initial.instructions
             tools = await session.list_tools()
-            assert {t.name for t in tools.tools} == {"connection_status", "list_decks", "list_note_types", "search_notes", "preview_notes", "create_notes", "create_deck", "preview_delete_cards", "preview_delete_deck", "delete_cards", "delete_deck", "create_backup", "rename_deck", "move_cards", "update_note_fields", "suspend_cards"}
+            assert {t.name for t in tools.tools} == {"connection_status", "list_decks", "list_note_types", "search_notes", "preview_notes", "create_notes", "create_deck", "preview_delete_cards", "preview_delete_deck", "delete_cards", "delete_deck", "create_backup", "rename_deck", "move_cards", "update_note_fields", "suspend_cards", "attach_note_image"}
             annotations = {t.name: t.annotations for t in tools.tools}
             assert annotations["delete_cards"].destructiveHint and annotations["delete_deck"].destructiveHint
             assert annotations["preview_delete_cards"].readOnlyHint
@@ -80,8 +81,8 @@ async def exercise(connection, decisions):
                 assert not result.isError, result.content
                 return result.structuredContent or json.loads(result.content[0].text)
             status = await call("connection_status")
-            assert status["addon_version"] == "0.3.0"
-            assert {"rename_deck", "move_cards", "update_note_fields", "suspend_cards"} <= set(status["operations"])
+            assert status["addon_version"] == VERSION
+            assert {"rename_deck", "move_cards", "update_note_fields", "suspend_cards", "attach_note_image"} <= set(status["operations"])
             decks = (await call("list_decks"))["decks"]
             source = next(d["id"] for d in decks if d["name"] == "anki-agent")
             parent = await call("create_deck", {"name": "Organization"})
@@ -179,7 +180,7 @@ def main():
         assert aqt.mw.col is not None, "Disposable profile did not open"
         original_collection = aqt.mw.col
         runpy.run_path(str(ROOT / "scripts/activate_in_anki.py"))["activate"](
-            ROOT / "dist/anki-agent-0.3.0.ankiaddon", config)
+            ROOT / f"dist/anki-agent-{VERSION}.ankiaddon", config)
         print("PASS: first-install activation in an already-open Anki app, without restart", flush=True)
         finished = threading.Event()
         decisions = queue.Queue()
