@@ -14,7 +14,7 @@ from .backups import create_recovery_backup
 from .deletion import Deletions, DELETE_OPERATIONS
 from . import organization, editing, images
 
-OPERATIONS = {"status", "list_decks", "list_note_types", "search_notes", "preview_notes", "create_notes", "create_deck", "preview_delete_cards", "preview_delete_deck", "delete_cards", "delete_deck", "create_backup", "rename_deck", "move_cards", "suspend_cards", "update_note_fields", "attach_note_image"}
+OPERATIONS = {"status", "list_decks", "list_note_types", "search_notes", "preview_notes", "create_notes", "create_deck", "preview_delete_cards", "preview_delete_deck", "delete_cards", "delete_deck", "create_backup", "rename_deck", "move_cards", "suspend_cards", "unsuspend_cards", "update_note_fields", "attach_note_image"}
 MAX_BATCH = 50
 TTL = 600
 
@@ -44,7 +44,7 @@ class Service:
                    "preview_notes": {"notes"}, "create_notes": {"preview_id"}, "create_deck": {"name"},
                    "rename_deck": {"deck_id", "new_name", "expected_name"},
                    "move_cards": {"card_ids", "deck_id", "expected_deck_id"},
-                   "suspend_cards": {"card_ids"},
+                   "suspend_cards": {"card_ids"}, "unsuspend_cards": {"card_ids"},
                    "update_note_fields": {"notes"},
                    "attach_note_image": {"note_id", "field", "expected_html", "image_base64"},
                    "preview_delete_cards": {"card_ids"}, "preview_delete_deck": {"deck_id"},
@@ -83,6 +83,13 @@ class Service:
         return WriteResult(*organization.move_cards(col, card_ids, deck_id, expected_deck_id))
 
     def suspend_cards(self, col, card_ids=None):
+        return self._set_suspension(col, card_ids, suspend=True)
+
+    def unsuspend_cards(self, col, card_ids=None):
+        return self._set_suspension(col, card_ids, suspend=False)
+
+    def _set_suspension(self, col, card_ids, *, suspend):
+        action = "suspended" if suspend else "unsuspended"
         if (not isinstance(card_ids, list) or not 1 <= len(card_ids) <= 500
                 or any(type(cid) is not int or cid <= 0 for cid in card_ids)
                 or len(set(card_ids)) != len(card_ids)):
@@ -92,13 +99,19 @@ class Service:
             try:
                 card = col.get_card(cid)
             except Exception:
-                raise AgentError("card_not_found", "A selected card no longer exists; no cards were suspended.", {"card_id": cid}) from None
-            if card.queue != QUEUE_TYPE_SUSPENDED:
+                raise AgentError("card_not_found", f"A selected card no longer exists; no cards were {action}.", {"card_id": cid}) from None
+            # Anki's restore operation also unburies cards. Only pass suspended IDs.
+            if (card.queue == QUEUE_TYPE_SUSPENDED) != suspend:
                 if card.odid:
-                    raise AgentError("filtered_card", "Return selected cards to their normal decks before suspending them.")
+                    raise AgentError("filtered_card", "Return selected cards to their normal decks before changing suspension.")
                 pending.append(card.id)
-        changes = col.sched.suspend_cards(pending).changes if pending else None
-        return WriteResult(changes, {"card_ids": card_ids, "suspended_count": len(pending),
+        changes = None
+        if pending:
+            if suspend:
+                changes = col.sched.suspend_cards(pending).changes
+            else:
+                changes = col.sched.unsuspend_cards(pending)
+        return WriteResult(changes, {"card_ids": card_ids, f"{action}_count": len(pending),
                                      "already_applied": not pending})
 
     def attach_note_image(self, col, note_id=None, field=None, expected_html=None, image_base64=None):

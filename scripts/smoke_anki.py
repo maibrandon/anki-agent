@@ -38,7 +38,7 @@ async def exercise(connection, decisions):
             initial = await session.initialize()
             assert "rename_deck" in initial.instructions and "Never close or restart Anki" in initial.instructions
             tools = await session.list_tools()
-            assert {t.name for t in tools.tools} == {"connection_status", "list_decks", "list_note_types", "search_notes", "preview_notes", "create_notes", "create_deck", "preview_delete_cards", "preview_delete_deck", "delete_cards", "delete_deck", "create_backup", "rename_deck", "move_cards", "update_note_fields", "suspend_cards", "attach_note_image"}
+            assert {t.name for t in tools.tools} == {"connection_status", "list_decks", "list_note_types", "search_notes", "preview_notes", "create_notes", "create_deck", "preview_delete_cards", "preview_delete_deck", "delete_cards", "delete_deck", "create_backup", "rename_deck", "move_cards", "update_note_fields", "suspend_cards", "unsuspend_cards", "attach_note_image"}
             annotations = {t.name: t.annotations for t in tools.tools}
             assert annotations["delete_cards"].destructiveHint and annotations["delete_deck"].destructiveHint
             assert annotations["preview_delete_cards"].readOnlyHint
@@ -83,7 +83,7 @@ async def exercise(connection, decisions):
                 return result.structuredContent or json.loads(result.content[0].text)
             status = await call("connection_status")
             assert status["addon_version"] == VERSION
-            assert {"rename_deck", "move_cards", "update_note_fields", "suspend_cards", "attach_note_image"} <= set(status["operations"])
+            assert {"rename_deck", "move_cards", "update_note_fields", "suspend_cards", "unsuspend_cards", "attach_note_image"} <= set(status["operations"])
             decks = (await call("list_decks"))["decks"]
             source = next(d["id"] for d in decks if d["name"] == "anki-agent")
             parent = await call("create_deck", {"name": "Organization"})
@@ -95,6 +95,10 @@ async def exercise(connection, decisions):
             assert (await session.call_tool("rename_deck", {"deck_id": source, "new_name": "Organization", "expected_name": "Organization::Questions"})).isError
             found = await call("search_notes", {"query": 'deck:"Organization::Questions"'})
             ids = found["notes"][0]["card_ids"]
+            selected = {"card_ids": ids[:1]}
+            assert (await call("suspend_cards", selected))["suspended_count"] == 1
+            assert (await call("unsuspend_cards", selected))["unsuspended_count"] == 1
+            assert (await call("unsuspend_cards", selected))["already_applied"]
             assert found["notes"][0]["cards"][0]["deck_id"] == source
             moved = await call("move_cards", {"card_ids": ids, "deck_id": child["deck_id"], "expected_deck_id": source})
             assert moved["moved_count"] == len(ids)

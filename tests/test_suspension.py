@@ -27,3 +27,36 @@ def test_suspend_missing_card_rejects_entire_batch(service, col):
     with pytest.raises(AgentError, match="no cards were suspended"):
         service.suspend_cards(col, [card.id, 1])
     assert col.get_card(card.id).queue == card.queue
+
+
+def test_unsuspend_exact_cards_skips_active_and_buried(service, col):
+    note = col.new_note(col.models.by_name("Cloze"))
+    note["Text"] = "{{c1::restore}} {{c2::keep}} {{c3::active}} {{c4::buried}}"
+    col.add_note(note, 1)
+    first, sibling, active, buried = note.cards()
+    col.sched.bury_cards([buried.id])
+    buried_queue = col.get_card(buried.id).queue
+    service.suspend_cards(col, [first.id, sibling.id])
+    ids = [first.id, active.id, buried.id]
+    result = service.dispatch(col, "unsuspend_cards", {"card_ids": ids})
+    assert result.payload["unsuspended_count"] == 1
+    assert col.get_card(first.id).queue == first.queue
+    assert col.get_card(first.id).due == first.due
+    assert col.get_card(active.id).queue == active.queue
+    assert col.get_card(buried.id).queue == buried_queue
+    assert col.get_card(sibling.id).queue == QUEUE_TYPE_SUSPENDED
+    assert service.unsuspend_cards(col, ids).payload["already_applied"]
+    col.undo()
+    assert col.get_card(first.id).queue == QUEUE_TYPE_SUSPENDED
+
+
+def test_unsuspend_validates_before_writing(service, col):
+    note = col.new_note(col.models.by_name("Basic"))
+    note["Front"] = "Question"
+    col.add_note(note, 1)
+    card, = note.cards()
+    service.suspend_cards(col, [card.id])
+    for ids in ([], [True], [card.id, card.id], [card.id, 1], list(range(1, 502))):
+        with pytest.raises(AgentError):
+            service.unsuspend_cards(col, ids)
+        assert col.get_card(card.id).queue == QUEUE_TYPE_SUSPENDED
