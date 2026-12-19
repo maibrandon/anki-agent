@@ -35,6 +35,8 @@ def call(operation, **params):
         # Raising makes this an MCP isError tool result, not a false success.
         if exc.code == "unknown_operation" and operation == "attach_note_image":
             raise ValueError("addon_update_required: Image attachments require add-on 0.5.0. Coordinate restart with the user.") from None
+        if exc.code == "unknown_operation" and operation == "unsuspend_cards":
+            raise ValueError("addon_update_required: Unsuspending requires add-on 0.6.0. Coordinate restart with the user.") from None
         if exc.code == "unknown_operation" and operation == "suspend_cards":
             raise ValueError("addon_update_required: Card suspension requires Anki Agent 0.4.2. Coordinate an update/restart with the user; avoid Anki accessibility automation.") from None
         if exc.code == "unknown_operation" and operation in {"rename_deck", "move_cards", "update_note_fields"}:
@@ -70,6 +72,12 @@ def rename_deck(deck_id: int, new_name: str, expected_name: str) -> dict[str, An
 def move_cards(card_ids: list[int], deck_id: int, expected_deck_id: int) -> dict[str, Any]:
     """With user authorization, move 1–500 selected cards from expected_deck_id to destination deck_id. Resolve IDs/current card deck IDs first. Group cards by source deck. Normal decks only; filtered cards rejected. Preserves note/card IDs and scheduling, leaves sibling cards alone, and supports undo. Identical retries skip cards already at destination; unexpected source state aborts the whole batch."""
     return call("move_cards", card_ids=card_ids, deck_id=deck_id, expected_deck_id=expected_deck_id)
+
+
+@mcp.tool(annotations=WRITE)
+def unsuspend_cards(card_ids: list[StrictInt]) -> dict[str, Any]:
+    """With user authorization, restore 1–500 distinct card IDs from search_notes. Only suspended cards change. Active and buried cards are skipped. Missing IDs or filtered cards needing changes abort the batch. Undoable and safe to retry."""
+    return call("unsuspend_cards", card_ids=card_ids)
 
 
 @mcp.tool(annotations=WRITE)
