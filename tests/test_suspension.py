@@ -60,3 +60,25 @@ def test_unsuspend_validates_before_writing(service, col):
         with pytest.raises(AgentError):
             service.unsuspend_cards(col, ids)
         assert col.get_card(card.id).queue == QUEUE_TYPE_SUSPENDED
+
+
+def test_unbury_only_selected_manual_and_sibling_burials(service, col):
+    note = col.new_note(col.models.by_name("Cloze"))
+    note["Text"] = "{{c1::manual}} {{c2::auto}} {{c3::held}} {{c4::active}} {{c5::other}}"
+    col.add_note(note, 1)
+    manual, auto, held, active, other = note.cards()
+    col.sched.bury_cards([manual.id, other.id])
+    col.sched.bury_cards([auto.id], manual=False)
+    service.suspend_cards(col, [held.id])
+    before = [c.queue for c in note.cards()]
+    ids = [manual.id, auto.id, held.id, active.id]
+    with pytest.raises(AgentError, match="no cards were unburied"):
+        service.unbury_cards(col, ids + [1])
+    assert [c.queue for c in note.cards()] == before
+    result = service.dispatch(col, "unbury_cards", {"card_ids": ids})
+    assert result.payload["unburied_count"] == 2
+    assert [c.queue for c in note.cards()] == [
+        manual.queue, auto.queue, QUEUE_TYPE_SUSPENDED, active.queue, before[4]]
+    assert service.unbury_cards(col, ids).payload["already_applied"]
+    col.undo()
+    assert [c.queue for c in note.cards()] == before

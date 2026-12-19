@@ -35,6 +35,8 @@ def call(operation, **params):
         # Raising makes this an MCP isError tool result, not a false success.
         if exc.code == "unknown_operation" and operation == "attach_note_image":
             raise ValueError("addon_update_required: Image attachments require add-on 0.5.0. Coordinate restart with the user.") from None
+        if exc.code == "unknown_operation" and operation == "unbury_cards":
+            raise ValueError("addon_update_required: Unburying requires add-on 0.6.1. Coordinate restart with the user.") from None
         if exc.code == "unknown_operation" and operation == "unsuspend_cards":
             raise ValueError("addon_update_required: Unsuspending requires add-on 0.6.0. Coordinate restart with the user.") from None
         if exc.code == "unknown_operation" and operation == "suspend_cards":
@@ -72,6 +74,12 @@ def rename_deck(deck_id: int, new_name: str, expected_name: str) -> dict[str, An
 def move_cards(card_ids: list[int], deck_id: int, expected_deck_id: int) -> dict[str, Any]:
     """With user authorization, move 1–500 selected cards from expected_deck_id to destination deck_id. Resolve IDs/current card deck IDs first. Group cards by source deck. Normal decks only; filtered cards rejected. Preserves note/card IDs and scheduling, leaves sibling cards alone, and supports undo. Identical retries skip cards already at destination; unexpected source state aborts the whole batch."""
     return call("move_cards", card_ids=card_ids, deck_id=deck_id, expected_deck_id=expected_deck_id)
+
+
+@mcp.tool(annotations=WRITE)
+def unbury_cards(card_ids: list[StrictInt]) -> dict[str, Any]:
+    """With user authorization, unbury 1–500 exact card IDs from search_notes. Restores manual and sibling burials only. Active and suspended cards stay unchanged. Missing IDs or filtered cards needing changes abort the batch. Undoable and safe to retry."""
+    return call("unbury_cards", card_ids=card_ids)
 
 
 @mcp.tool(annotations=WRITE)

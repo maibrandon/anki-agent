@@ -6,7 +6,7 @@ import secrets
 import time
 from dataclasses import dataclass
 
-from anki.consts import QUEUE_TYPE_SUSPENDED
+from anki.consts import QUEUE_TYPE_MANUALLY_BURIED, QUEUE_TYPE_SIBLING_BURIED, QUEUE_TYPE_SUSPENDED
 
 from .version import __version__
 from .errors import AgentError
@@ -14,7 +14,7 @@ from .backups import create_recovery_backup
 from .deletion import Deletions, DELETE_OPERATIONS
 from . import organization, editing, images
 
-OPERATIONS = {"status", "list_decks", "list_note_types", "search_notes", "preview_notes", "create_notes", "create_deck", "preview_delete_cards", "preview_delete_deck", "delete_cards", "delete_deck", "create_backup", "rename_deck", "move_cards", "suspend_cards", "unsuspend_cards", "update_note_fields", "attach_note_image"}
+OPERATIONS = {"status", "list_decks", "list_note_types", "search_notes", "preview_notes", "create_notes", "create_deck", "preview_delete_cards", "preview_delete_deck", "delete_cards", "delete_deck", "create_backup", "rename_deck", "move_cards", "suspend_cards", "unsuspend_cards", "unbury_cards", "update_note_fields", "attach_note_image"}
 MAX_BATCH = 50
 TTL = 600
 
@@ -44,7 +44,7 @@ class Service:
                    "preview_notes": {"notes"}, "create_notes": {"preview_id"}, "create_deck": {"name"},
                    "rename_deck": {"deck_id", "new_name", "expected_name"},
                    "move_cards": {"card_ids", "deck_id", "expected_deck_id"},
-                   "suspend_cards": {"card_ids"}, "unsuspend_cards": {"card_ids"},
+                   "suspend_cards": {"card_ids"}, "unsuspend_cards": {"card_ids"}, "unbury_cards": {"card_ids"},
                    "update_note_fields": {"notes"},
                    "attach_note_image": {"note_id", "field", "expected_html", "image_base64"},
                    "preview_delete_cards": {"card_ids"}, "preview_delete_deck": {"deck_id"},
@@ -83,13 +83,15 @@ class Service:
         return WriteResult(*organization.move_cards(col, card_ids, deck_id, expected_deck_id))
 
     def suspend_cards(self, col, card_ids=None):
-        return self._set_suspension(col, card_ids, suspend=True)
+        return self._change_queue(col, card_ids, "suspended")
 
     def unsuspend_cards(self, col, card_ids=None):
-        return self._set_suspension(col, card_ids, suspend=False)
+        return self._change_queue(col, card_ids, "unsuspended")
 
-    def _set_suspension(self, col, card_ids, *, suspend):
-        action = "suspended" if suspend else "unsuspended"
+    def unbury_cards(self, col, card_ids=None):
+        return self._change_queue(col, card_ids, "unburied")
+
+    def _change_queue(self, col, card_ids, action):
         if (not isinstance(card_ids, list) or not 1 <= len(card_ids) <= 500
                 or any(type(cid) is not int or cid <= 0 for cid in card_ids)
                 or len(set(card_ids)) != len(card_ids)):
@@ -100,14 +102,22 @@ class Service:
                 card = col.get_card(cid)
             except Exception:
                 raise AgentError("card_not_found", f"A selected card no longer exists; no cards were {action}.", {"card_id": cid}) from None
-            # Anki's restore operation also unburies cards. Only pass suspended IDs.
-            if (card.queue == QUEUE_TYPE_SUSPENDED) != suspend:
+            # Anki shares a restore backend for burial and suspension. Filter first.
+            if action == "unburied":
+                eligible = card.queue in (QUEUE_TYPE_MANUALLY_BURIED, QUEUE_TYPE_SIBLING_BURIED)
+            elif action == "unsuspended":
+                eligible = card.queue == QUEUE_TYPE_SUSPENDED
+            else:
+                eligible = card.queue != QUEUE_TYPE_SUSPENDED
+            if eligible:
                 if card.odid:
-                    raise AgentError("filtered_card", "Return selected cards to their normal decks before changing suspension.")
+                    raise AgentError("filtered_card", "Return selected cards to their normal decks before changing their queue.")
                 pending.append(card.id)
         changes = None
         if pending:
-            if suspend:
+            if action == "unburied":
+                changes = col.sched.unbury_cards(pending)
+            elif action == "suspended":
                 changes = col.sched.suspend_cards(pending).changes
             else:
                 changes = col.sched.unsuspend_cards(pending)
